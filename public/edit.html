@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>แก้ไขคำถาม · Quiz Party</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--ink:#11131a;--mute:#646a7a;--line:#e3e6ef;--bg:#f4f5fa;--pri:#5b5bf7;--ok:#00a884;--bad:#d4204f;--c0:#ff3d71;--c1:#5b5bf7;--c2:#ff7a1a;--c3:#00a884}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Prompt,Loma,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;background:#e9eaf6;font-weight:600}
+input,select,textarea{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:9px 12px;min-height:44px;font-size:16px;width:100%}
+textarea{resize:vertical;min-height:56px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--pri);outline-offset:1px}
+label{font-size:14px;color:var(--mute);font-weight:600;display:block;margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:22px;flex:1;white-space:nowrap}
+header button{background:rgba(255,255,255,.14);color:#fff}
+header .save{background:#ffc928;color:var(--ink);font-weight:800}
+#state{font-size:14px;flex-basis:100%;opacity:.85}
+#state.bad{color:#ffb3c4;opacity:1}#state.ok{color:#9ff0d6;opacity:1}
+main{max-width:1000px;margin:0 auto;padding:18px 14px 120px;display:grid;gap:16px}
+.card{background:#fff;border-radius:20px;padding:18px;box-shadow:0 2px 10px rgba(17,19,26,.05)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+.hint{font-size:14px;color:var(--mute);margin:6px 0 0}
+</style>
+<header>
+  <h1>✏️ แก้ไขคำถาม</h1>
+  <button id="bScreen" type="button">เปิดจอใหญ่ ↗</button>
+  <button class="save" id="bSave" type="button">💾 บันทึกขึ้นเซิร์ฟเวอร์</button>
+  <div id="state">กำลังโหลด…</div>
+</header>
+<main>
+  <section class="card top">
+    <div><label for="title">ชื่อเกม (ขึ้นบนจอใหญ่และมือถือ)</label><input id="title" maxlength="40"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="bExport" type="button">⬇️ ส่งออกไฟล์</button>
+      <label style="margin:0"><span class="sr" style="display:none">นำเข้าไฟล์</span><input type="file" id="fImport" accept=".json,application/json" hidden><span role="button" tabindex="0" id="bImport" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:#e9eaf6;font-weight:600;color:var(--ink);font-size:16px;cursor:pointer">⬆️ นำเข้าไฟล์</span></label>
+      <button id="bDefault" type="button">↩️ ใช้ชุดตัวอย่าง</button>
+    </div>
+    <p class="hint" style="grid-column:1/-1">แก้เสร็จแล้วกด "บันทึกขึ้นเซิร์ฟเวอร์" (บันทึกได้เฉพาะตอนอยู่ห้องรอหรือเกมจบแล้ว) · กด "ส่งออกไฟล์" เก็บไว้เสมอ เผื่อเซิร์ฟเวอร์รีสตาร์ต</p>
+  </section>
+
+<style>
+.q{display:grid;gap:12px;border-left:8px solid var(--pri)}
+.qh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.qh .n{background:var(--ink);color:#fff;border-radius:10px;padding:2px 12px;font-weight:800}
+.qh select{width:auto;flex:1;min-width:170px}
+.qh .sp{flex:1}
+.ic{min-width:44px;padding:0 10px}
+.del{color:var(--bad)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:640px){.opts{grid-template-columns:1fr}}
+.opt{display:flex;align-items:center;gap:6px;border-left:8px solid;border-radius:12px;padding-left:6px}
+.opt>input{flex:1;width:auto}
+.opt label{flex:none;margin:0;display:flex;align-items:center;gap:6px;white-space:nowrap;min-height:44px;cursor:pointer;color:var(--mute)}
+.opt input[type=radio],.opt input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--ok);flex:none}
+.o0{border-color:var(--c0)}.o1{border-color:var(--c1)}.o2{border-color:var(--c2)}.o3{border-color:var(--c3)}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:15px;margin:0;cursor:pointer}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--pri)}
+.picrow{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start}
+@media(max-width:700px){.picrow{grid-template-columns:1fr}}
+.prev{width:100%;aspect-ratio:740/409;border-radius:14px;background:#f1f3f8;display:block}
+.map{width:100%;max-width:340px;border-radius:14px;cursor:crosshair;touch-action:none;display:block}
+.add{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.add b{margin-right:4px}
+.add button{background:#fff;border:1.5px dashed #b8bbe8}
+details summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+#bulk{min-height:130px;font-family:ui-monospace,monospace;font-size:14px}
+.sticky{position:fixed;right:16px;bottom:16px;z-index:5}
+.sticky button{box-shadow:0 10px 30px rgba(17,19,26,.25);background:#ffc928;font-weight:800;min-height:56px;padding:0 24px;border-radius:99px}
+</style>
+  <div id="qs"></div>
+
+  <section class="card add" id="addBar">
+    <b>+ เพิ่มคำถาม:</b>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>📋 วางคำถามแบบเลือกตอบหลายข้อพร้อมกัน (จาก Excel)</summary>
+      <p class="hint">คัดลอกจาก Excel 7 คอลัมน์: คำถาม | ตัวเลือก1 | ตัวเลือก2 | ตัวเลือก3 | ตัวเลือก4 | ข้อที่ถูก (1-4) | วินาที</p>
+      <textarea id="bulk" placeholder="ดาวเคราะห์ใหญ่สุด?	โลก	พฤหัส	เสาร์	อังคาร	2	20"></textarea>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:8px"><button id="bBulk" type="button">เพิ่มจากข้อความ</button><span id="bulkMsg" class="hint"></span></div>
+    </details>
+  </section>
+</main>
+<div class="sticky"><button id="bSave2" type="button">💾 บันทึก</button></div>
+
+<script src="/art.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY=new URLSearchParams(location.search).get('key')||'';
+const api=(u,o={})=>fetch(u,{...o,headers:{'Content-Type':'application/json','X-Key':KEY}});
+const TYPES={pick:'เลือก 1 ข้อ (2-4 ตัวเลือก)',tf:'จริง / ไม่จริง',multi:'เลือกได้หลายข้อ',order:'เรียงลำดับ',text:'พิมพ์คำตอบ',slider:'เดาตัวเลข (เลื่อน)',map:'ปักหมุดแผนที่ไทย',spot:'หาเป็ดหลับ (เกมสายตา)'};
+const BUILTIN={wombat:'วอมแบต',octopus:'หมึกยักษ์',basil:'ผัดกะเพรา',riddle:'กรรไกร',durian:'ทุเรียน (ซูม)',border:'แผนที่ไทย',legs:'สัตว์ 4 ตัว',ducks:'บ่อเป็ด (นับเป็ด)',flag:'ธงขาวแดง',tower:'ตึกสูง',crowd:'ฝูงคน',city:'ชื่อกรุงเทพฯ',baby:'เด็ก (ตัวอย่าง)'};
+const LS='qpDraft';
+let Q={title:'',questions:[]},dirty=false,serverPhase='lobby';
+$('bScreen').onclick=()=>window.open('/screen?key='+encodeURIComponent(KEY),'_blank');
+
+function status(t,c){const s=$('state');s.textContent=t;s.className=c||''}
+function markDirty(){dirty=true;status('มีการแก้ไขที่ยังไม่บันทึกขึ้นเซิร์ฟเวอร์','bad');try{localStorage.setItem(LS,JSON.stringify({at:Date.now(),set:Q}))}catch(e){/* รูปเยอะเกินพื้นที่เครื่อง */}}
+
+function blank(type){
+  const b={type,q:'',t:20,fact:''};
+  if(type==='pick')Object.assign(b,{o:['','','',''],a:0});
+  if(type==='tf')Object.assign(b,{o:['จริง','ไม่จริง'],a:0,t:10});
+  if(type==='multi')Object.assign(b,{o:['','','',''],a:[]});
+  if(type==='order')Object.assign(b,{o:['','','',''],a:[0,1,2,3]});
+  if(type==='text')Object.assign(b,{a:[''],show:'',t:30});
+  if(type==='slider')Object.assign(b,{min:0,max:100,a:50,unit:''});
+  if(type==='map')Object.assign(b,{a:null,show:''});
+  if(type==='spot')Object.assign(b,{q:'เป็ดตัวไหนแอบหลับ? รีบแตะเลย!',cells:48,cols:8});
+  return b;
+}
+// order questions are edited in the right order; o[] is the shown order and a[] the right sequence
+function orderItems(q){return q.a.map(i=>q.o[i])}
+
+async function load(){
+  if(!KEY){status('ไม่มีรหัสผู้จัด เปิดลิงก์ /edit?key=รหัสผู้จัด','bad');return}
+  const r=await api('/api/questions').catch(()=>null);
+  if(!r||!r.ok){status(r&&r.status===403?'รหัสผู้จัดไม่ถูกต้อง':'โหลดไม่สำเร็จ','bad');return}
+  const d=await r.json();serverPhase=d.phase;
+  Q={title:d.title,questions:d.questions};
+  let draft=null;try{draft=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
+  if(draft&&draft.set&&JSON.stringify(draft.set)!==JSON.stringify(Q)&&draft.at>Date.now()-7*864e5){
+    status('พบร่างที่ยังไม่ได้บันทึกในเครื่องนี้ กด "ใช้ร่าง" เพื่อดึงกลับมา','bad');
+    const b=document.createElement('button');b.textContent='ใช้ร่างในเครื่อง';b.style.marginLeft='10px';b.onclick=()=>{Q=draft.set;render();markDirty();b.remove()};$('state').append(b);
+  }else status(`เซิร์ฟเวอร์มี ${Q.questions.length} ข้อ · ${serverPhase==='lobby'||serverPhase==='end'?'พร้อมแก้ไข':'กำลังเล่นอยู่ (บันทึกได้หลังเกมจบ)'}`,'ok');
+  render();
+}
+
+function render(){
+  $('title').value=Q.title||'';
+  $('qs').replaceChildren(...Q.questions.map(card));
+}
+const el=(h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function card(q,i){
+  const c=el(`<section class="card q" data-i="${i}"></section>`);
+  const typeSel=`<select data-k="type" aria-label="ชนิดคำถาม">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${q.type===k?'selected':''}>${v}</option>`).join('')}</select>`;
+  c.append(el(`<div class="qh"><span class="n">${i+1}</span>${typeSel}<button class="ic" data-a="up" type="button" aria-label="เลื่อนขึ้น">↑</button><button class="ic" data-a="down" type="button" aria-label="เลื่อนลง">↓</button><button data-a="dup" type="button">ทำสำเนา</button><button class="del" data-a="del" type="button">ลบ</button></div>`));
+  c.append(el(`<div><label>คำถาม</label><textarea data-k="q" maxlength="200" placeholder="พิมพ์คำถาม">${esc(q.q)}</textarea></div>`));
+  const body=document.createElement('div');body.style.display='grid';body.style.gap='10px';
+  if(q.type==='pick'||q.type==='multi'){
+    const multi=q.type==='multi',A=[].concat(q.a);
+    body.append(el(`<div><label>ตัวเลือก (ติ๊กข้อที่ถูก${multi?' ได้หลายข้อ':''} · ไม่ใส่ข้อ 3-4 ก็ได้)</label><div class="opts">${[0,1,2,3].map(j=>`<div class="opt o${j}"><input data-k="o${j}" value="${esc(q.o[j]||'')}" maxlength="60" placeholder="ตัวเลือก ${'กขคง'[j]}"><label><input type="${multi?'checkbox':'radio'}" name="ok${i}" data-k="ok" value="${j}" ${A.includes(j)?'checked':''}>ถูก</label></div>`).join('')}</div></div>`));
+  }
+  if(q.type==='tf')body.append(el(`<div><label>คำตอบที่ถูก</label><div class="opts"><div class="opt o3"><label><input type="radio" name="ok${i}" data-k="ok" value="0" ${q.a===0?'checked':''}>จริง</label></div><div class="opt o0"><label><input type="radio" name="ok${i}" data-k="ok" value="1" ${q.a===1?'checked':''}>ไม่จริง</label></div></div></div>`));
+  if(q.type==='order'){const it=orderItems(q);body.append(el(`<div><label>พิมพ์เรียงตามลำดับที่ถูกต้อง (บนลงล่าง · 3-4 ข้อ) ระบบจะสลับให้ผู้เล่นเอง</label><div style="display:grid;gap:8px">${[0,1,2,3].map(j=>`<div class="opt o${j}"><b style="width:28px">${j+1}.</b><input data-k="r${j}" value="${esc(it[j]||'')}" maxlength="60" placeholder="ลำดับที่ ${j+1}${j===3?' (ไม่ใส่ก็ได้)':''}"></div>`).join('')}</div></div>`))}
+  if(q.type==='text')body.append(el(`<div class="row"><div><label>คำตอบที่ถูก (หลายแบบคั่นด้วย , · พิมพ์ผิด 1 ตัวยังนับถูก)</label><input data-k="ans" value="${esc([].concat(q.a).join(', '))}" placeholder="ถนน, ถนนหนทาง"></div><div><label>คำตอบที่โชว์บนจอ</label><input data-k="show" value="${esc(q.show||'')}" maxlength="60"></div></div>`));
+  if(q.type==='slider')body.append(el(`<div class="row"><div><label>ค่าต่ำสุด</label><input type="number" data-k="min" value="${q.min}"></div><div><label>ค่าสูงสุด</label><input type="number" data-k="max" value="${q.max}"></div><div><label>คำตอบที่ถูก</label><input type="number" data-k="a" value="${q.crowd?'':q.a}" ${q.crowd?'disabled placeholder="นับอัตโนมัติ"':''}></div><div><label>หน่วย</label><input data-k="unit" value="${esc(q.unit||'')}" maxlength="12" placeholder="เมตร, คน"></div><label class="chk" style="grid-column:1/-1"><input type="checkbox" data-k="crowd" ${q.crowd?'checked':''}>คำตอบ = จำนวนผู้เล่นตอนนั้น (ระบบนับเอง)</label></div>`));
+  if(q.type==='map'){const w=el(`<div class="row"><div><label>แตะแผนที่เพื่อปักหมุดคำตอบ (ยิ่งปักใกล้ยิ่งได้คะแนน)</label><canvas class="map"></canvas></div><div><label>ชื่อสถานที่ (โชว์ตอนเฉลย)</label><input data-k="show" value="${esc(q.show||'')}" maxlength="40" placeholder="เช่น ขอนแก่น"><p class="hint" data-k="ll">${q.a?`ปักไว้ที่ ${q.a[1].toFixed(2)}, ${q.a[0].toFixed(2)}`:'ยังไม่ได้ปักหมุด'}</p></div></div>`);body.append(w);setTimeout(()=>mapEditor(w.querySelector('canvas'),q,i),0)}
+  if(q.type==='spot')body.append(el(`<p class="hint">จอใหญ่จะโชว์เป็ด 48 ตัว มีตัวเดียวที่หลับตา (สุ่มตำแหน่งใหม่ทุกครั้ง) ผู้เล่นแตะตำแหน่งในมือถือ</p>`));
+  c.append(body);
+  // settings
+  c.append(el(`<div class="row"><div><label>เวลาตอบ</label><select data-k="t">${[5,10,12,15,20,25,30,45,60,90,120].map(t=>`<option value="${t}" ${+q.t===t?'selected':''}>${t} วินาที</option>`).join('')}</select></div><label class="chk"><input type="checkbox" data-k="x2" ${q.x2?'checked':''}>คะแนน x2</label><div style="grid-column:span 2"><label>เกร็ดความรู้ (โชว์ตอนเฉลย)</label><input data-k="fact" value="${esc(q.fact||'')}" maxlength="160"></div></div>`));
+  // picture
+  if(q.type!=='map'&&q.type!=='spot'){
+    const opts=[['none','ไม่มีภาพ'],['photo','อัปโหลดรูป'],['emoji','อิโมจิ'],...Object.entries(BUILTIN).filter(([k])=>k===q.pic).map(([k,v])=>[k,'ภาพในตัว: '+v])];
+    const cur=q.pic&&q.pic!=='none'?(q.pic==='baby'&&q.photo?'photo':q.pic):'none';
+    const p=el(`<div class="picrow"><div style="display:grid;gap:8px"><div><label>ภาพประกอบบนจอใหญ่</label><select data-k="pic">${opts.map(([k,v])=>`<option value="${k}" ${cur===k?'selected':''}>${v}</option>`).join('')}</select></div>
+      ${cur==='photo'?`<div><label style="display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:12px;background:#e9eaf6;color:var(--ink);font-size:16px;cursor:pointer">📷 ${q.photo?'เปลี่ยนรูป':'เลือกรูป'}… <input type="file" accept="image/*" data-k="file" hidden></label><span class="hint"> ระบบย่อขนาดรูปให้อัตโนมัติ</span></div>`:''}
+      ${cur==='emoji'?`<div><label>อิโมจิ (เช่น 🐘 🦗)</label><input data-k="emoji" value="${esc(q.emoji||'')}" maxlength="24"></div>`:''}</div><canvas class="prev" width="740" height="409"></canvas></div>`);
+    c.append(p);setTimeout(()=>preview(p.querySelector('canvas'),q,i),0);
+  }
+  return c;
+}
+
+let photos={};
+function preview(cv,q,i){
+  const g=cv.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,740,409);
+  const draw=img=>{try{picture(g,740,409,{...q,i},-1,true,img)}catch(e){}};
+  if((q.pic==='photo'||q.pic==='baby')&&q.photo){let img=photos[q.photo.length+':'+q.photo.slice(-40)];if(!img){img=new Image();img.onload=()=>draw(img);img.src=q.photo;photos[q.photo.length+':'+q.photo.slice(-40)]=img}else if(img.complete)draw(img)}
+  else draw(null);
+}
+function mapEditor(c,q,i){
+  const H=Math.min(420,c.clientWidth/MAP.w*MAP.h||420),W=H*MAP.w/MAP.h;c.style.width=W+'px';c.style.height=H+'px';c.width=W*2;c.height=H*2;const g=c.getContext('2d');
+  const draw=()=>{g.setTransform(2,0,0,2,0,0);mapArt(g,W,H);if(q.a){const[x,y]=mapXY(q.a[0],q.a[1],W,H);pin(g,x,y,30,'#5b5bf7')}};draw();
+  const set=e=>{const r=c.getBoundingClientRect();q.a=mapLL(Math.max(1,Math.min(W-1,e.clientX-r.left)),Math.max(1,Math.min(H-1,e.clientY-r.top)),W,H).map(v=>Math.round(v*100)/100);draw();const ll=c.closest('.q').querySelector('[data-k=ll]');ll.textContent=`ปักไว้ที่ ${q.a[1].toFixed(2)}, ${q.a[0].toFixed(2)}`;markDirty()};
+  c.onpointerdown=e=>{e.preventDefault();c.setPointerCapture(e.pointerId);set(e)};c.onpointermove=e=>{if(e.buttons)set(e)};
+}
+
+// resize an uploaded image to a small JPEG
+function shrink(file){return new Promise((ok,bad)=>{const img=new Image();img.onload=()=>{const k=Math.min(1,1100/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);ok(c.toDataURL('image/jpeg',.8))};img.onerror=()=>bad();img.src=URL.createObjectURL(file)})}
+
+$('title').oninput=()=>{Q.title=$('title').value;markDirty()};
+$('qs').addEventListener('input',e=>{
+  const box=e.target.closest('.q');if(!box)return;const i=+box.dataset.i,q=Q.questions[i],k=e.target.dataset.k,v=e.target.value;if(!k)return;
+  let rerender=false;
+  if(k==='q'||k==='fact'||k==='show'||k==='unit'||k==='emoji')q[k]=v;
+  else if(/^o\d$/.test(k)){q.o[+k[1]]=v}
+  else if(/^r\d$/.test(k)){const it=orderItems(q);while(it.length<4)it.push('');it[+k[1]]=v;q.o=it.slice();q.a=it.map((_,j)=>j)}
+  else if(k==='ok'){if(q.type==='multi')q.a=[...box.querySelectorAll('[data-k=ok]:checked')].map(x=>+x.value);else q.a=+v}
+  else if(k==='ans')q.a=v.split(',').map(s=>s.trim()).filter(Boolean);
+  else if(k==='min'||k==='max'||(k==='a'&&q.type==='slider'))q[k]=+v;
+  else if(k==='t')q.t=+v;
+  else if(k==='x2')q.x2=e.target.checked?1:0;
+  else if(k==='crowd'){q.crowd=e.target.checked?1:0;if(q.crowd&&!q.pic)q.pic='crowd';rerender=true}
+  else if(k==='type'){const n=blank(v);n.q=q.q;n.t=q.t;n.fact=q.fact;if(q.x2)n.x2=1;if(q.o&&n.o&&v!=='tf'&&q.type!=='tf')n.o=q.o.concat(['','','','']).slice(0,4);Q.questions[i]=n;rerender=true}
+  else if(k==='pic'){q.pic=v==='none'?undefined:v;if(v!=='photo'&&q.pic!=='baby')delete q.photo;rerender=true}
+  else if(k==='file'){const f=e.target.files[0];if(!f)return;shrink(f).then(d=>{q.photo=d;q.pic='photo';markDirty();render()}).catch(()=>alertBox('เปิดรูปไม่ได้'));return}
+  markDirty();
+  if(rerender)render();else{const pv=box.querySelector('.prev');if(pv&&['q','o0','o1','o2','o3','emoji'].includes(k))preview(pv,q,i)}
+});
+$('qs').addEventListener('change',e=>{if(e.target.dataset.k==='file')$('qs').dispatchEvent(new Event('input',{bubbles:true}))});
+$('qs').addEventListener('click',e=>{
+  const a=e.target.dataset.a;if(!a)return;const i=+e.target.closest('.q').dataset.i,L=Q.questions;
+  if(a==='up'&&i>0)[L[i-1],L[i]]=[L[i],L[i-1]];
+  if(a==='down'&&i<L.length-1)[L[i+1],L[i]]=[L[i],L[i+1]];
+  if(a==='dup')L.splice(i+1,0,JSON.parse(JSON.stringify(L[i])));
+  if(a==='del'){if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='กดอีกครั้งเพื่อลบ';setTimeout(()=>{e.target.dataset.sure='';e.target.textContent='ลบ'},3000);return}L.splice(i,1)}
+  markDirty();render();
+});
+for(const[k,v]of Object.entries(TYPES)){const b=document.createElement('button');b.type='button';b.textContent=v.replace(/ \(.*\)/,'');b.onclick=()=>{Q.questions.push(blank(k));markDirty();render();const last=$('qs').lastElementChild;last.scrollIntoView({behavior:'smooth',block:'center'});last.querySelector('textarea').focus({preventScroll:true})};$('addBar').append(b)}
+
+function alertBox(t){status(t,'bad')}
+// shuffle order questions so the right order is not shown as-is
+function forSave(){
+  return{title:Q.title,questions:Q.questions.map(q=>{
+    const x=JSON.parse(JSON.stringify(q));
+    if(x.type==='pick'||x.type==='multi'){const keep=x.o.map((s,j)=>[s.trim(),j]).filter(([s])=>s);const map={};keep.forEach(([,j],n)=>map[j]=n);x.o=keep.map(([s])=>s);x.a=x.type==='multi'?[].concat(x.a).filter(j=>j in map).map(j=>map[j]):(x.a in map?map[x.a]:-1)}
+    if(x.type==='order'){const it=x.a.map(j=>x.o[j]).map(s=>(s||'').trim()).filter(Boolean);let p=it.map((_,j)=>j);for(let t=0;t<10&&p.every((v,j)=>v===j);t++)p.sort(()=>Math.random()-.5);x.o=p.map(j=>it[j]);x.a=it.map(s=>x.o.indexOf(s))}
+    if(x.pic==='none')delete x.pic;return x})};
+}
+async function save(){
+  status('กำลังบันทึก…');
+  const r=await api('/api/questions',{method:'POST',body:JSON.stringify(forSave())}).catch(()=>null);
+  const d=r?await r.json().catch(()=>({})):{};
+  if(r&&r.ok){dirty=false;status(`บันทึกแล้ว ${d.count} ข้อ · จอใหญ่กลับไปที่ห้องรอพร้อมชุดคำถามใหม่`,'ok');const g=await api('/api/questions').then(r=>r.json()).catch(()=>null);if(g){Q={title:g.title,questions:g.questions};render()}try{localStorage.setItem(LS,JSON.stringify({at:Date.now(),set:Q}))}catch(e){}}
+  else status(d.error||'บันทึกไม่สำเร็จ','bad');
+}
+$('bSave').onclick=$('bSave2').onclick=save;
+$('bExport').onclick=()=>{const b=new Blob([JSON.stringify(forSave(),null,1)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=(Q.title||'quiz').replace(/[^\p{L}\p{N} _-]/gu,'').trim()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
+$('bImport').onclick=()=>$('fImport').click();$('bImport').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('fImport').click()}};
+$('fImport').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.questions))throw 0;Q={title:d.title||'ควิซ',questions:d.questions};render();markDirty();status(`นำเข้า ${d.questions.length} ข้อแล้ว กด "บันทึกขึ้นเซิร์ฟเวอร์"`,'bad')}catch(err){status('ไฟล์ไม่ถูกต้อง','bad')}e.target.value=''};
+let sureDef=0;$('bDefault').onclick=async()=>{if(Date.now()-sureDef>3000){sureDef=Date.now();$('bDefault').textContent='กดอีกครั้งเพื่อแทนที่';setTimeout(()=>$('bDefault').textContent='↩️ ใช้ชุดตัวอย่าง',3000);return}const d=await api('/api/default-questions').then(r=>r.json()).catch(()=>null);if(d){Q=d;render();markDirty()}};
+$('bBulk').onclick=()=>{let n=0;for(const l of $('bulk').value.split(/\r?\n/)){const c=l.split('\t').map(s=>s.trim());if(c.length<3||!c[0])continue;const o=[c[1]||'',c[2]||'',c[3]||'',c[4]||''];Q.questions.push({type:'pick',q:c[0],o,a:Math.max(1,Math.min(4,parseInt(c[5])||1))-1,t:Math.max(5,Math.min(120,parseInt(c[6])||20)),fact:''});n++}
+  $('bulkMsg').textContent=n?`เพิ่ม ${n} ข้อแล้ว อย่าลืมกดบันทึก`:'ไม่พบข้อมูล (ต้องแยกคอลัมน์ด้วย Tab)';if(n){$('bulk').value='';markDirty();render()}};
+addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+load();
+}
+</script>
+</body>
+</html>
