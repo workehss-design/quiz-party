@@ -2,7 +2,7 @@
 // Quiz rules and scoring. Runs in the server, and in the demo page with robot players.
 class Quiz {
   constructor(toPhone, toHost, bank) {
-    this.toPhone = toPhone; this.toHost = toHost; this.bank = bank;
+    this.toPhone = toPhone; this.toHost = toHost; this.bank = bank; this.pool = bank; this.pickN = 15; this.shuf = true; this.recent = new Set(); this.pickIdx = null;
     this.players = new Map(); this.next = 1; this.phase = 'lobby'; this.i = -1; this.at = 0; this.end = 0; this.auto = false;
     this.dirty = true; this.hops = []; this.n = 0; this.ver = 0;
     setInterval(() => this.beat(), 100);
@@ -78,7 +78,7 @@ class Quiz {
     return m;
   }
   hostState() {
-    const ph = this.phase, m = { t: 'phase', phase: ph, title: this.title, q: this.pub(true), left: this.end - Date.now(), auto: this.auto, total: this.bank.length, nx2: !!this.bank[this.i + 1]?.x2, ver: this.ver };
+    const ph = this.phase, m = { t: 'phase', phase: ph, title: this.title, q: this.pub(true), left: this.end - Date.now(), auto: this.auto, total: this.phase === 'lobby' ? this.plan() : this.bank.length, pool: this.pool.length, pickN: this.plan(), shuf: this.shuf, nx2: !!this.bank[this.i + 1]?.x2, ver: this.ver };
     if (ph === 'reveal' || ph === 'board') m.res = this.res;
     if (ph === 'board' || ph === 'end') m.board = this.board;
     if (ph === 'end') { m.champs = this.board.rows; m.rest = this.board.rest; }
@@ -90,7 +90,7 @@ class Quiz {
   set(phase, ms) { this.phase = phase; this.end = Date.now() + (ms || 0); this.tell(); }
   go() { // the host's Next button
     const ph = this.phase;
-    if (ph === 'lobby') { if (![...this.players.values()].some(p => p.on)) return; this.i = -1; this.zero(); this.question(); }
+    if (ph === 'lobby') { if (![...this.players.values()].some(p => p.on)) return; this.build(); this.i = -1; this.zero(); this.question(); }
     else if (ph === 'intro') this.ask();
     else if (ph === 'ask') this.reveal();
     else if (ph === 'reveal') this.i === this.bank.length - 1 ? this.finish() : this.set('board', 9000);
@@ -165,10 +165,33 @@ class Quiz {
   }
   setAuto(on) { this.auto = !!on; if (this.phase === 'reveal' || this.phase === 'board') this.end = Math.max(this.end, Date.now() + 1500); }
   finish() { this.set('end'); }
+  // ---- เลือกจำนวนข้อ + สุ่มคำถาม (แต่ละเกมไม่ซ้ำกัน และไม่ให้ข้อแบบเดียวกันติดกัน) ----
+  setup(n, shuf) {
+    if (this.phase !== 'lobby' && this.phase !== 'end') return;
+    this.pickN = Math.max(1, Math.min(this.pool.length, Math.round(+n) || this.pool.length)); this.shuf = !!shuf; this.tell();
+  }
+  plan() { return Math.min(this.pickN || this.pool.length, this.pool.length); }
+  build() {
+    const pool = this.pool, n = this.plan(), mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    let pick;
+    if (!this.shuf) pick = [...pool.keys()].slice(0, n);
+    else {
+      if (pool.length - [...this.recent].filter(i => i < pool.length).length < n) this.recent.clear(); // เล่นครบแล้ว เริ่มวนใหม่
+      const fresh = mix([...pool.keys()].filter(i => !this.recent.has(i))), old = mix([...pool.keys()].filter(i => this.recent.has(i)));
+      const chosen = [...fresh, ...old].slice(0, n), out = [];
+      while (chosen.length) { // จัดลำดับให้ข้อแบบเดียวกันไม่ติดกัน
+        const last = out.length ? pool[out[out.length - 1]].type : '';
+        let k = chosen.findIndex(i => pool[i].type !== last && !(pool[i].crowd && chosen.length > 1)); if (k < 0) k = 0;
+        out.push(chosen.splice(k, 1)[0]);
+      }
+      pick = out; pick.forEach(i => this.recent.add(i));
+    }
+    this.pickIdx = pick; this.bank = pick.map(i => JSON.parse(JSON.stringify(pool[i])));
+  }
   // ---- backup: everything needed to carry on after a restart (Render Free wipes memory and disk) ----
   dump() {
     const P = [...this.players.values()].map(({ id, name, token, av, score, gain, rank, prev, prevScore, ok, streak, ms, right, bot, ans }) => ({ id, name, token, av, score, gain, rank, prev, prevScore, ok, streak, ms, right, bot, ans }));
-    return { v: 1, next: this.next, seed: this._s, phase: this.phase, i: this.i, auto: this.auto, board: this.board, res: this.res, leadId: this.leadId, players: P, at: Date.now() };
+    return { v: 1, pick: this.pickIdx, pickN: this.pickN, shuf: this.shuf, recent: [...this.recent], next: this.next, seed: this._s, phase: this.phase, i: this.i, auto: this.auto, board: this.board, res: this.res, leadId: this.leadId, players: P, at: Date.now() };
   }
   restore(d) {
     if (!d || !Array.isArray(d.players)) return false;
@@ -176,6 +199,8 @@ class Quiz {
     for (const x of d.players) if (Number.isInteger(x.id) && x.token) this.players.set(x.id, { ...x, ans: null, hop: 0, on: !!x.bot });
     this.next = Math.max(d.next || 1, ...[...this.players.keys()].map(k => k + 1)); this._s = d.seed; this.leadId = d.leadId || 0; this.auto = false;
     this.order = [...this.players.values()].sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
+    if (Array.isArray(d.pick) && d.pick.length && d.pick.every(k => Number.isInteger(k) && k >= 0 && k < this.pool.length)) { this.pickIdx = d.pick; this.bank = d.pick.map(k => JSON.parse(JSON.stringify(this.pool[k]))); }
+    if (d.pickN) this.pickN = d.pickN; if (typeof d.shuf === 'boolean') this.shuf = d.shuf; if (Array.isArray(d.recent)) this.recent = new Set(d.recent);
     let ph = d.phase, i = Math.min(+d.i, this.bank.length - 1);
     // a question that was still being asked is asked again (scores only change at the reveal)
     if (ph === 'intro' || ph === 'ask') { i -= 1; ph = i >= 0 ? 'board' : 'lobby'; for (const p of this.players.values()) { p.ans = null; p.gain = 0; p.ok = 0; } }
@@ -1462,7 +1487,7 @@ const PICS = ['wombat', 'octopus', 'basil', 'emoji', 'riddle', 'durian', 'border
 const str = (v, n) => Quiz.clean2(v, n);
 const QFILE = path.join(DATA, 'questions.json');
 const DEFAULT = JSON.parse(fs.readFileSync(path.join(__dirname, 'default-questions.json'), 'utf8'));
-let QSET = DEFAULT;
+let QSET = DEFAULT; { const c = cleanSet(DEFAULT); if (c.ok) QSET = c.set; else console.log('  ชุดตัวอย่างมีปัญหา:', c.error); }
 let qFromDisk = false; try { const s = JSON.parse(fs.readFileSync(QFILE, 'utf8')); const c = cleanSet(s); if (c.ok) { QSET = c.set; qFromDisk = true; } } catch {}
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -1510,7 +1535,7 @@ function cleanSet(s) {
   try {
     if (!s || !Array.isArray(s.questions)) throw new Error('ไฟล์คำถามไม่ถูกต้อง');
     if (!s.questions.length) throw new Error('ต้องมีคำถามอย่างน้อย 1 ข้อ');
-    if (s.questions.length > 60) throw new Error('คำถามได้สูงสุด 60 ข้อ');
+    if (s.questions.length > 200) throw new Error('คำถามได้สูงสุด 200 ข้อ');
     return { ok: true, set: { title: str(s.title, 40) || 'ควิซปาร์ตี้', questions: s.questions.map((q, i) => cleanQ(q, i + 1)) } };
   } catch (e) { return { ok: false, error: e.message }; }
 }
@@ -1572,27 +1597,27 @@ const server = http.createServer((req, res) => {
     if (p === '/api/default-questions') return json(res, 200, DEFAULT);
     if (p === '/api/backup') { // คำถามส่งเฉพาะตอนเปลี่ยน (มีรูป ไฟล์ใหญ่) ส่วนคะแนนส่งทุกครั้ง
       const qv = BOOT + '-' + qVer, o = { boot: BOOT, qv, g: gameEmpty() ? null : game.dump() };
-      if (u.searchParams.get('qv') !== qv) o.q = qCustom ? { set: QSET, bank: game.bank } : null;
+      if (u.searchParams.get('qv') !== qv) o.q = qCustom ? { set: QSET } : null;
       return json(res, 200, o);
     }
     if (p === '/api/restore' && req.method === 'POST') {
       return body(req, 60e6, (d, err) => {
         const done = { q: false, g: false };
         if (!err && d && d.boot !== BOOT) {
-          if (!qCustom && d.q && d.q.set) { const c = cleanSet(d.q.set); if (c.ok) { QSET = c.set; game.title = QSET.title; game.bank = Array.isArray(d.q.bank) && d.q.bank.length ? d.q.bank : clone(QSET.questions); qCustom = true; qVer++; fs.writeFile(QFILE, JSON.stringify(QSET), () => {}); done.q = true; if (game.phase === 'lobby') game.tell(); } }
+          if (!qCustom && d.q && d.q.set) { const c = cleanSet(d.q.set); if (c.ok) { QSET = c.set; game.title = QSET.title; game.pool = clone(QSET.questions); game.bank = game.pool; game.recent.clear(); game.pickN = Math.min(game.pickN, game.pool.length) || 15; qCustom = true; qVer++; fs.writeFile(QFILE, JSON.stringify(QSET), () => {}); done.q = true; if (game.phase === 'lobby') game.tell(); } }
           if (d.g && gameEmpty() && game.phase === 'lobby' && game.restore(d.g)) { done.g = true; for (const c of all) if (!hosts.has(c) && c.id) { c.id = 0; c.send({ t: 're' }); } for (const h of hosts) h.send(game.list()); }
           if (done.q || done.g) console.log('  กู้ข้อมูลจากจอใหญ่:', done.q ? 'คำถาม' : '', done.g ? game.players.size + ' ผู้เล่น' : '');
         }
         release(); json(res, 200, { ok: true, boot: BOOT, ...done });
       });
     }
-    if (p === '/api/questions' && req.method === 'GET') return json(res, 200, { title: game.title, questions: game.bank, phase: game.phase, players: game.players.size });
+    if (p === '/api/questions' && req.method === 'GET') return json(res, 200, { title: game.title, questions: u.searchParams.get('live') ? game.bank : game.pool, phase: game.phase, players: game.players.size });
     if (p === '/api/questions' && req.method === 'POST') {
       return body(req, 40e6, (d, err) => {
         if (err) return json(res, 400, { error: err });
         if (!['lobby', 'end'].includes(game.phase)) return json(res, 409, { error: 'กำลังเล่นอยู่ แก้คำถามได้เฉพาะตอนอยู่ห้องรอ หรือเกมจบแล้ว' });
         const c = cleanSet(d); if (!c.ok) return json(res, 400, { error: c.error });
-        QSET = c.set; game.bank = clone(QSET.questions); game.title = QSET.title; qCustom = true; qVer++;
+        QSET = c.set; game.pool = clone(QSET.questions); game.bank = game.pool; game.recent.clear(); game.pickN = Math.min(game.pickN, game.pool.length) || 15; game.title = QSET.title; qCustom = true; qVer++;
         fs.writeFile(QFILE, JSON.stringify(QSET), () => {});
         game.lobby();
         return json(res, 200, { ok: true, count: QSET.questions.length });
@@ -1652,6 +1677,7 @@ server.on('upgrade', (req, sock) => {
       if (m.t === 'next' && m.ver === game.ver) game.go(); // ver stops a double press from skipping a screen
       if (m.t === 'lobby') game.lobby();
       if (m.t === 'auto') game.setAuto(m.on);
+      if (m.t === 'setup') game.setup(m.n, m.shuf);
       if (m.t === 'kick') game.kick(m.id);
       if (m.t === 'bots' && game.phase === 'lobby') game.addBots(Math.max(1, Math.min(500, +m.n || 250)));
       if (m.t === 'nobots') game.removeBots();

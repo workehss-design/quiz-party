@@ -77,9 +77,9 @@ dialog{border:0;border-radius:28px;color:var(--ink);background:#fff;padding:24px
 #last{top:34px!important;bottom:auto!important;right:44px!important;width:520px!important;text-align:right;font-size:30px!important}
 .tall #pod5{left:20px;right:20px;top:150px;height:640px;gap:10px}.tall #pod5 canvas{width:120px;height:120px}.tall #pod5 .p1 canvas{width:160px;height:160px}.tall #pod5 strong{font-size:28px}.tall #pod5 .sc{font-size:22px}
 .tall #restL{top:820px;left:24px;right:24px}.tall #restG{grid-template-columns:1fr 1fr}.tall #bsub{top:110px}
-</style></head><body>
+#setup{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:14px;font-size:20px}#setup .lb{font-weight:600;color:#5b6070;margin-right:4px}#setup .chip{height:44px;min-width:56px;padding:0 16px;border-radius:99px;background:#f1f3f8;color:var(--ink);font:600 20px inherit;font-family:inherit;border:2px solid transparent;cursor:pointer}#setup .chip.on{background:var(--ink);color:#fff}#shuf{margin-left:10px}#shuf.on{background:#00a884!important;color:#fff}#join #setup{grid-column:1/-1;justify-self:stretch}</style></head><body>
 <div id="show"><canvas id="bg"></canvas><div id="stage">
-<section id="lobby"><div id="join"><h1>ควิซงานวัด</h1><canvas id="qr"></canvas><p id="jp">สแกน ใส่ชื่อ แล้วลุยเลย!</p><div id="url"></div><div id="cnt"><b id="cn">0</b> คนพร้อมแล้ว</div></div><div id="grid"></div><div id="pages"></div><div id="new"></div></section>
+<section id="lobby"><div id="join"><h1>ควิซงานวัด</h1><canvas id="qr"></canvas><p id="jp">สแกน ใส่ชื่อ แล้วลุยเลย!</p><div id="url"></div><div id="cnt"><b id="cn">0</b> คนพร้อมแล้ว</div><div id="setup" hidden><span class="lb">จำนวนข้อ</span><span id="nums"></span><button id="shuf" class="chip"></button></div></div><div id="grid"></div><div id="pages"></div><div id="new"></div></section>
 <section id="intro" hidden><div id="ino"></div><h1 id="iq"></h1><div id="x2">คะแนน x2!</div><canvas id="ipic" width="1480" height="818" hidden></canvas><div id="ib"><i></i></div></section>
 <section id="ask" hidden><div id="qh"><span id="qno"></span><span id="qt"></span></div><div id="mid"><svg id="tm" viewBox="0 0 200 200"><circle cx="100" cy="100" r="86" fill="#fff" stroke="#e1e4ee" stroke-width="16"/><circle id="arc" cx="100" cy="100" r="86" fill="none" stroke-width="16" stroke-linecap="round" pathLength="100" transform="rotate(-90 100 100)"/><text x="100" y="132" id="tn"></text></svg><div id="fast" class="side" hidden></div><canvas id="pic" width="1480" height="818"></canvas><div id="nn"><b id="nb">0</b><span id="nt"></span></div><div id="pct" class="side" hidden></div></div><div id="opt"></div><div id="how"></div><div id="ans" hidden></div></section>
 <section id="board" hidden><h1 id="bt">กระดานคะแนน</h1><div id="bsub"></div><div id="pod5"></div><div id="restL"><div id="restG"></div></div><div id="last"></div></section>
@@ -195,7 +195,7 @@ function on(m){
   if(m.t==='hop'&&st.phase==='lobby')m.ids.slice(0,6).forEach(hop);
   if(m.t==='n'&&st.phase==='ask'){if(m.n>curN)fx('count',m.n%9);curN=m.n;const b=$('nb');b.textContent=m.n;b.className='';b.offsetWidth;b.className='p';if(!still&&!st.q.crowd)(m.who||[]).slice(0,4).forEach((a,i)=>{const c=av(a,120);c.style.left=8+Math.random()*66+'%';c.style.animationDelay=i*.06+'s';$('nn').append(c);setTimeout(()=>c.remove(),1700)})}
   if(m.t==='phase')phase(m)}
-function phase(m){
+function phase(m){setupUI(m);
   const p=m.phase,q=m.q,same=st.phase===p&&st.ver===m.ver,was=st.phase;st=m;t1=performance.now()+m.left;if(same)return;tmr.forEach(clearTimeout);tmr=[];$('lead').hidden=true;
   if(p!==was&&(p==='intro'||p==='board'||p==='end')){wipe();fx('whoosh')}
   for(const i of['lobby','intro','board','end'])$(i).hidden=i!==p;$('ask').hidden=p!=='ask'&&p!=='reveal';
@@ -225,6 +225,10 @@ $('who').onclick=()=>{$('menu').hidden=true;$('plist').hidden=false;people()};$(
 $('full').onclick=()=>{$('menu').hidden=true;try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()?.catch(()=>{})}catch{}};
 addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='ArrowRight')&&!e.repeat&&!/INPUT|BUTTON|DIALOG/.test(document.activeElement.tagName)&&!$('next').disabled){e.preventDefault();$('next').click()}});
 new ResizeObserver(()=>size()).observe($('show'));size();requestAnimationFrame(frame);
+function setupUI(m){const b=$('setup');if(!b)return;b.hidden=m.phase!=='lobby'||!m.pool;if(b.hidden)return;
+ const P=m.pool,opts=[...new Set([5,10,15,20,30].filter(n=>n<P).concat(P))];const box=$('nums');box.replaceChildren();
+ for(const n of opts){const c=document.createElement('button');c.className='chip'+(m.pickN===n?' on':'');c.textContent=n===P?`ทั้งหมด ${P}`:n;c.onclick=e=>{e.stopPropagation();send({t:'setup',n,shuf:m.shuf})};box.append(c)}
+ const sh=$('shuf');sh.className='chip'+(m.shuf?' on':'');sh.textContent=m.shuf?'🔀 สุ่มคำถาม: เปิด':'สุ่มคำถาม: ปิด';sh.onclick=e=>{e.stopPropagation();send({t:'setup',n:m.pickN,shuf:!m.shuf})}}
 if(demo)send=startDemo(on,$);else{const c=()=>{const w=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?key='+encodeURIComponent(key));send=m=>w.readyState===1&&w.send(JSON.stringify(m));w.onopen=()=>$('off').hidden=true;w.onclose=()=>{$('off').hidden=false;setTimeout(c,1000)};w.onmessage=e=>on(JSON.parse(e.data))};c()}
 }</script><script>/* กันหลุด: สำรองคำถาม+คะแนนไว้ในเครื่องนี้ แล้วส่งคืนเมื่อเซิร์ฟเวอร์รีสตาร์ต และปลุกเซิร์ฟเวอร์ไว้ไม่ให้หลับ */
 (()=>{const P=new URLSearchParams(location.search),key=P.get('key')||'';if(!key||P.has('demo'))return;const Q='?key='+encodeURIComponent(key);
