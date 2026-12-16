@@ -59,9 +59,16 @@ const part=(n,d)=>Math.floor(n/d[3])%d[2],withP=(n,d,v)=>n-part(n,d)*d[3]+v*d[3]
 function drawAv(){$('pv').replaceChildren(avCanvas(avn,360));const box=$('avb'),sl=[...box.querySelectorAll('.strip')].map(s=>s.scrollLeft);box.replaceChildren(...DIM.map(d=>{const w=mk('div');w.append(mk('b',d[1]));const s=mk('div',null,'strip');for(let v=0;v<d[2];v++){const b=mk('button');b.type='button';if(part(avn,d)===v)b.className='s';b.setAttribute('aria-label',d[1]+' '+(v+1));b.append(avCanvas(withP(avn,d,v),120));b.onclick=()=>{avn=withP(avn,d,v);store.set('qzAv',avn);drawAv()};s.append(b)}w.append(s);return w}));box.querySelectorAll('.strip').forEach((s,i)=>s.scrollLeft=sl[i]||0)}
 $('rnd').onclick=$('pv').onclick=()=>{avn=Math.floor(Math.random()*2880);store.set('qzAv',avn);drawAv()};drawAv();
 fetch('/api/title').then(r=>r.json()).then(d=>{if(d.title){$('ttl').textContent=d.title;document.title=d.title}}).catch(()=>{});
-function connect(){const s=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');s.onopen=()=>{retry=0;$('net').style.display='none';if(token)send({t:'join',token,name:nick,av:avn});else if(joined)send({t:'join',name:nick,av:avn})};s.onclose=()=>{if(s!==ws)return;$('net').style.display='block';setTimeout(connect,Math.min(4000,300*2**retry++)+Math.random()*500)};s.onmessage=e=>on(JSON.parse(e.data))}
+let last=Date.now(),pend=null;
+// กันหลุด: ถ้าเงียบเกิน 25 วิ (สัญญาณชีพมาทุก 10 วิ) หรือกลับมาเปิดแอป/เน็ตกลับมา ให้ต่อใหม่ทันที
+function redial(){const o=ws;ws=null;try{o&&o.close()}catch{}last=Date.now();connect()}
+setInterval(()=>{if(ws&&ws.readyState===1&&Date.now()-last>25000)redial()},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!ws||ws.readyState!==1||Date.now()-last>12000))redial()});addEventListener('online',()=>{if(!ws||ws.readyState!==1)redial()});addEventListener('pageshow',e=>{if(e.persisted)redial()});
+function connect(){const s=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');s.onopen=()=>{retry=0;$('net').style.display='none';if(token)send({t:'join',token,name:nick,av:avn});else if(joined)send({t:'join',name:nick,av:avn})};s.onclose=()=>{if(s!==ws)return;ws=null;$('net').style.display='block';setTimeout(()=>{if(!ws)connect()},Math.min(4000,300*2**retry++)+Math.random()*500)};s.onmessage=e=>{last=Date.now();on(JSON.parse(e.data))}}
 function bar(m){const b=$('bar');b.style.display='flex';b.replaceChildren(avCanvas(me.av,80),mk('span',me.name),mk('b',(m.score||0).toLocaleString()))}
 function on(m){
+  if(m.t==='hb')return;if(m.t==='re'){if(token)send({t:'join',token,name:nick,av:avn});return}
+  if(m.t==='got')pend=null;if(m.t==='phase'&&pend&&(m.done||m.phase!=='ask'||!m.q||m.q.i!==pend.i))pend=null;if(m.t==='me'&&pend)setTimeout(()=>pend&&send(pend),300);
   if(m.t==='me'){me=m;token=m.token;avn=m.av;store.set('qzAv',avn);store.set('qzToken',token);$('ok').textContent='เข้างาน!';$('ava').replaceChildren(avCanvas(m.av,400));$('who').textContent=m.name}
   if(m.t==='again'||m.t==='kicked'){token=null;me=null;joined=false;store.set('qzToken',null);cancelAnimationFrame(raf);$('bar').style.display='none';mood();show('join')}
   if(m.t==='phase'&&me)phase(m);
@@ -79,7 +86,7 @@ function phase(m){
   $('sh').textContent='ส่งแล้ว!';$('sp').textContent='ลุ้นคำตอบบนจอใหญ่';
 }
 function loop(){const T=st.q.t*1000,l=T-(performance.now()-t0);$('tb').firstChild.style.transform=`scaleX(${Math.max(0,l/T)})`;$('tb').firstChild.style.background=l<5000?'#ff3d71':'#5b5bf7';if(l<=0){const v=cur&&cur.auto&&cur.auto();if(v!=null)fire(v);else{show('sent');$('sh').textContent='หมดเวลา!'}return}raf=requestAnimationFrame(loop)}
-function fire(v){if(!st||st.phase!=='ask'||sentFor===st.ver)return;sentFor=st.ver;cancelAnimationFrame(raf);if(navigator.vibrate)navigator.vibrate(25);send({t:'a',i:st.q.i,v,ms:Math.round(performance.now()-t0)});$('sh').textContent='ส่งแล้ว!';show('sent')}
+function fire(v){if(!st||st.phase!=='ask'||sentFor===st.ver)return;sentFor=st.ver;cancelAnimationFrame(raf);if(navigator.vibrate)navigator.vibrate(25);pend={t:'a',i:st.q.i,v,ms:Math.round(performance.now()-t0)};send(pend);$('sh').textContent='ส่งแล้ว!';show('sent')}
 function build(q){
   const ui=$('ui');ui.replaceChildren();$('qt').textContent=q.q;cur={};const go=(txt,f)=>{const b=mk('button',txt||'ส่งคำตอบ','go');b.disabled=true;b.onclick=f;return b};
   if(q.o){const g=mk('div',null,q.o.length===4?'four':'');g.id='ops';const sel=[],multi=q.type==='multi',ord=q.type==='order';let sb;

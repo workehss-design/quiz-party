@@ -58,7 +58,7 @@ class Quiz {
   }
   seed() { return this._s ??= Math.floor(Math.random() * 2880); }
   hello(p) { this.toPhone(p.id, { t: 'me', id: p.id, name: p.name, av: p.av, token: p.token }); this.toPhone(p.id, this.phoneState(p)); }
-  leave(id) { const p = this.players.get(id); if (p) { p.on = false; this.dirty = true; } }
+  leave(id) { const p = this.players.get(id); if (p) { p.on = false; p.offAt = Date.now(); this.dirty = true; } }
   kick(id) { if (!this.players.has(id)) return; this.toPhone(id, { t: 'kicked' }); this.players.delete(id); this.dirty = true; }
   hop(id) { const p = this.players.get(id), now = Date.now(); if (p && now - p.hop > 350 && this.phase === 'lobby') { p.hop = now; this.hops.push(id); } }
   // What may be shown before the answer is out
@@ -165,13 +165,32 @@ class Quiz {
   }
   setAuto(on) { this.auto = !!on; if (this.phase === 'reveal' || this.phase === 'board') this.end = Math.max(this.end, Date.now() + 1500); }
   finish() { this.set('end'); }
+  // ---- backup: everything needed to carry on after a restart (Render Free wipes memory and disk) ----
+  dump() {
+    const P = [...this.players.values()].map(({ id, name, token, av, score, gain, rank, prev, prevScore, ok, streak, ms, right, bot, ans }) => ({ id, name, token, av, score, gain, rank, prev, prevScore, ok, streak, ms, right, bot, ans }));
+    return { v: 1, next: this.next, seed: this._s, phase: this.phase, i: this.i, auto: this.auto, board: this.board, res: this.res, leadId: this.leadId, players: P, at: Date.now() };
+  }
+  restore(d) {
+    if (!d || !Array.isArray(d.players)) return false;
+    this.players.clear();
+    for (const x of d.players) if (Number.isInteger(x.id) && x.token) this.players.set(x.id, { ...x, ans: null, hop: 0, on: !!x.bot });
+    this.next = Math.max(d.next || 1, ...[...this.players.keys()].map(k => k + 1)); this._s = d.seed; this.leadId = d.leadId || 0; this.auto = false;
+    this.order = [...this.players.values()].sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9));
+    let ph = d.phase, i = Math.min(+d.i, this.bank.length - 1);
+    // a question that was still being asked is asked again (scores only change at the reveal)
+    if (ph === 'intro' || ph === 'ask') { i -= 1; ph = i >= 0 ? 'board' : 'lobby'; for (const p of this.players.values()) { p.ans = null; p.gain = 0; p.ok = 0; } }
+    if (ph === 'reveal') ph = i >= this.bank.length - 1 ? 'end' : 'board';
+    if (!['lobby', 'board', 'end'].includes(ph) || (ph !== 'lobby' && !d.board)) { ph = 'lobby'; i = -1; }
+    this.i = ph === 'lobby' ? -1 : i; this.board = d.board || null; this.res = d.res || null;
+    this.phase = ph; this.end = Date.now() + 600000; this.dirty = true; this.tell(); return true;
+  }
   beat() {
     const now = Date.now(); this.k = (this.k || 0) + 1;
     if (this.dirty && this.k % 3 === 0) { this.dirty = false; this.toHost(this.list()); }
     if (this.hops.length) { this.toHost({ t: 'hop', ids: this.hops.splice(0) }); }
     if (this.newN && this.k % 2 === 0) { this.newN = false; this.toHost({ t: 'n', n: this.n, who: this.who.splice(0).slice(-6) }); }
     if (this.phase === 'intro' && now >= this.end) this.ask();
-    else if (this.phase === 'ask') { const on = [...this.players.values()].filter(p => p.on); if (now >= this.end + 700 || (on.length && on.every(p => p.ans) && now - this.start > 1500)) this.reveal(); }
+    else if (this.phase === 'ask') { const on = [...this.players.values()].filter(p => p.on || now - (p.offAt || 0) < 10000); if (now >= this.end + 700 || (on.length && on.every(p => p.ans) && now - this.start > 1500)) this.reveal(); }
     else if (this.auto && (this.phase === 'reveal' || this.phase === 'board') && now >= this.end) this.go();
   }
 }
@@ -1444,7 +1463,7 @@ const str = (v, n) => Quiz.clean2(v, n);
 const QFILE = path.join(DATA, 'questions.json');
 const DEFAULT = JSON.parse(fs.readFileSync(path.join(__dirname, 'default-questions.json'), 'utf8'));
 let QSET = DEFAULT;
-try { const s = JSON.parse(fs.readFileSync(QFILE, 'utf8')); const c = cleanSet(s); if (c.ok) QSET = c.set; } catch {}
+let qFromDisk = false; try { const s = JSON.parse(fs.readFileSync(QFILE, 'utf8')); const c = cleanSet(s); if (c.ok) { QSET = c.set; qFromDisk = true; } } catch {}
 const clone = o => JSON.parse(JSON.stringify(o));
 
 function cleanQ(x, n) {
@@ -1497,6 +1516,14 @@ function cleanSet(s) {
 }
 
 const phones = new Map(), hosts = new Set();
+// ---------- กันหลุด: สำรองข้อมูลไว้ที่จอใหญ่ ----------
+// Render Free ล้างหน่วยความจำและดิสก์ทุกครั้งที่รีสตาร์ต จอใหญ่จึงเก็บสำเนา (คำถาม + ผู้เล่น + คะแนน) แล้วส่งคืนให้เอง
+const BOOT = crypto.randomBytes(6).toString('hex');
+let qCustom = qFromDisk, qVer = 1; // qCustom: คำถามมาจากไฟล์หรือผู้จัดแก้แล้ว (ไม่ใช่ชุดตัวอย่าง)
+let hold = true; // ช่วงแรกหลังเปิดเครื่อง รอจอใหญ่ส่งข้อมูลคืนก่อน แล้วค่อยรับผู้เล่น
+function release() { if (!hold) return; hold = false; for (const c of all) if (c.held) { const m = c.held; c.held = null; c.onmsg(m); } }
+setTimeout(release, 20000);
+const gameEmpty = () => ![...game.players.values()].some(p => !p.bot);
 const game = new Quiz((id, m) => phones.get(id)?.send(m), m => { const s = JSON.stringify(m); for (const h of hosts) h.raw(s); }, clone(QSET.questions));
 game.title = QSET.title;
 
@@ -1534,7 +1561,7 @@ const server = http.createServer((req, res) => {
   if (p === '/art.js') return page(res, 'art.js');
   if (p === '/health' || p === '/healthz') return res.end('ok');
   if (p === '/api/title') return json(res, 200, { title: game.title });
-  if (['/screen', '/edit', '/results.csv', '/api/questions', '/api/default-questions'].includes(p)) {
+  if (['/screen', '/edit', '/results.csv', '/api/questions', '/api/default-questions', '/api/backup', '/api/restore'].includes(p)) {
     if (!okKey(u.searchParams.get('key') || req.headers['x-key'])) {
       if (p.startsWith('/api')) return json(res, 403, { error: 'รหัสผู้จัดไม่ถูกต้อง' });
       res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
@@ -1543,13 +1570,29 @@ const server = http.createServer((req, res) => {
     if (p === '/screen') return page(res, 'screen.html');
     if (p === '/edit') return page(res, 'edit.html');
     if (p === '/api/default-questions') return json(res, 200, DEFAULT);
+    if (p === '/api/backup') { // คำถามส่งเฉพาะตอนเปลี่ยน (มีรูป ไฟล์ใหญ่) ส่วนคะแนนส่งทุกครั้ง
+      const qv = BOOT + '-' + qVer, o = { boot: BOOT, qv, g: gameEmpty() ? null : game.dump() };
+      if (u.searchParams.get('qv') !== qv) o.q = qCustom ? { set: QSET, bank: game.bank } : null;
+      return json(res, 200, o);
+    }
+    if (p === '/api/restore' && req.method === 'POST') {
+      return body(req, 60e6, (d, err) => {
+        const done = { q: false, g: false };
+        if (!err && d && d.boot !== BOOT) {
+          if (!qCustom && d.q && d.q.set) { const c = cleanSet(d.q.set); if (c.ok) { QSET = c.set; game.title = QSET.title; game.bank = Array.isArray(d.q.bank) && d.q.bank.length ? d.q.bank : clone(QSET.questions); qCustom = true; qVer++; fs.writeFile(QFILE, JSON.stringify(QSET), () => {}); done.q = true; if (game.phase === 'lobby') game.tell(); } }
+          if (d.g && gameEmpty() && game.phase === 'lobby' && game.restore(d.g)) { done.g = true; for (const c of all) if (!hosts.has(c) && c.id) { c.id = 0; c.send({ t: 're' }); } for (const h of hosts) h.send(game.list()); }
+          if (done.q || done.g) console.log('  กู้ข้อมูลจากจอใหญ่:', done.q ? 'คำถาม' : '', done.g ? game.players.size + ' ผู้เล่น' : '');
+        }
+        release(); json(res, 200, { ok: true, boot: BOOT, ...done });
+      });
+    }
     if (p === '/api/questions' && req.method === 'GET') return json(res, 200, { title: game.title, questions: game.bank, phase: game.phase, players: game.players.size });
     if (p === '/api/questions' && req.method === 'POST') {
       return body(req, 40e6, (d, err) => {
         if (err) return json(res, 400, { error: err });
         if (!['lobby', 'end'].includes(game.phase)) return json(res, 409, { error: 'กำลังเล่นอยู่ แก้คำถามได้เฉพาะตอนอยู่ห้องรอ หรือเกมจบแล้ว' });
         const c = cleanSet(d); if (!c.ok) return json(res, 400, { error: c.error });
-        QSET = c.set; game.bank = clone(QSET.questions); game.title = QSET.title;
+        QSET = c.set; game.bank = clone(QSET.questions); game.title = QSET.title; qCustom = true; qVer++;
         fs.writeFile(QFILE, JSON.stringify(QSET), () => {});
         game.lobby();
         return json(res, 200, { ok: true, count: QSET.questions.length });
@@ -1616,6 +1659,7 @@ server.on('upgrade', (req, sock) => {
     c.onclose = () => { hosts.delete(c); all.delete(c); };
   } else {
     c.onmsg = m => {
+      if (m.t === 'join' && !c.id && hold) { c.held = m; return; }
       if (m.t === 'join' && !c.id) {
         const p = game.join(m.name, typeof m.token === 'string' ? m.token : '', m.av);
         if (!p) return c.send({ t: 'again' });
@@ -1633,6 +1677,8 @@ server.on('upgrade', (req, sock) => {
   }
 });
 setInterval(() => { for (const c of all) { if (!c.alive) { c.s.destroy(); continue; } c.alive = false; c.frame(9, Buffer.alloc(0)); } }, 20000);
+// สัญญาณชีพทุก 10 วิ ให้มือถือรู้ว่าสายยังดี ถ้าเงียบนานมือถือจะต่อใหม่เอง
+setInterval(() => { const s = '{"t":"hb"}'; for (const c of all) if (!hosts.has(c)) c.raw(s); }, 10000);
 
 server.listen(PORT, () => {
   console.log('\n  QUIZ PARTY พร้อมแล้ว!\n');

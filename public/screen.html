@@ -226,4 +226,14 @@ $('full').onclick=()=>{$('menu').hidden=true;try{document.fullscreenElement?docu
 addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='ArrowRight')&&!e.repeat&&!/INPUT|BUTTON|DIALOG/.test(document.activeElement.tagName)&&!$('next').disabled){e.preventDefault();$('next').click()}});
 new ResizeObserver(()=>size()).observe($('show'));size();requestAnimationFrame(frame);
 if(demo)send=startDemo(on,$);else{const c=()=>{const w=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?key='+encodeURIComponent(key));send=m=>w.readyState===1&&w.send(JSON.stringify(m));w.onopen=()=>$('off').hidden=true;w.onclose=()=>{$('off').hidden=false;setTimeout(c,1000)};w.onmessage=e=>on(JSON.parse(e.data))};c()}
-}</script></body></html>
+}</script><script>/* กันหลุด: สำรองคำถาม+คะแนนไว้ในเครื่องนี้ แล้วส่งคืนเมื่อเซิร์ฟเวอร์รีสตาร์ต และปลุกเซิร์ฟเวอร์ไว้ไม่ให้หลับ */
+(()=>{const P=new URLSearchParams(location.search),key=P.get('key')||'';if(!key||P.has('demo'))return;const Q='?key='+encodeURIComponent(key);
+const db=new Promise(r=>{try{const o=indexedDB.open('quizParty',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');o.onsuccess=()=>r(o.result);o.onerror=()=>r(null)}catch{r(null)}});
+const idb=async(k,v)=>{const d=await db;if(!d)return null;return new Promise(r=>{try{const t=d.transaction('kv',v===undefined?'readonly':'readwrite').objectStore('kv'),q=v===undefined?t.get(k):t.put(v,k);q.onsuccess=()=>r(v===undefined?q.result:true);q.onerror=()=>r(null)}catch{r(null)}})};
+const note=t=>{const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:999;background:#00a884;color:#fff;font:700 22px Kanit,sans-serif;padding:12px 28px;border-radius:99px;box-shadow:0 10px 30px rgba(0,0,0,.25)';document.body.append(d);setTimeout(()=>d.remove(),6000)};
+let boot='',qv='',busy=false;
+async function tick(){if(busy)return;busy=true;try{const r=await fetch('/api/backup'+Q+'&qv='+encodeURIComponent(qv),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
+ if(j.boot!==boot){boot=j.boot;const q=await idb('q'),g=await idb('g');if((q&&q.data)||(g&&g.data)){const x=await(await fetch('/api/restore'+Q,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({boot:(g&&g.boot)||(q&&q.boot)||'',q:q&&q.data,g:g&&g.data})})).json();if(x.q||x.g){note('กู้ข้อมูลกลับมาแล้ว ✓'+(x.q?' คำถาม':'')+(x.g?' ผู้เล่นและคะแนน':''));qv='';return}}else await fetch('/api/restore'+Q,{method:'POST',headers:{'content-type':'application/json'},body:'{}'})}
+ if('q' in j){qv=j.qv;await idb('q',{boot:j.boot,data:j.q})}
+ await idb('g',{boot:j.boot,data:j.g})}catch{}finally{busy=false}}
+tick();setInterval(tick,10000)})()</script></body></html>
